@@ -166,8 +166,11 @@ variable "additional_managed_rules" {
   description = <<EOT
 Additional rule attachments to include in the WebACL.
 Supply either:
-- Managed: { name, vendor_name, version?, override_action?, priority? }
+- Managed: { name, vendor_name, version?, override_action?, priority?, rule_action_overrides? }
 - External by ARN: { arn, override_action?, priority? }
+
+rule_action_overrides maps a rule name inside a managed group to "block", "count" or "allow",
+e.g. { ASPNetDynamicCompilationRCE_URIPATH = "block" }. Only applies to managed groups.
 
 If 'priority' is omitted, a fallback of 1000 + index(...) is used.
 EOT
@@ -179,8 +182,9 @@ EOT
     # External path:
     arn = optional(string)
 
-    override_action = optional(string) # "none" | "count"
-    priority        = optional(number)
+    override_action       = optional(string) # "none" | "count"
+    priority              = optional(number)
+    rule_action_overrides = optional(map(string), {}) # managed only: rule name => "block" | "count" | "allow"
   }))
   default = []
 
@@ -206,6 +210,17 @@ EOT
       )
     ])
     error_message = "additional_managed_rules.override_action must be either 'none' or 'count' (case-insensitive) when set."
+  }
+
+  # rule_action_overrides values must be valid actions, and only apply to managed groups
+  validation {
+    condition = alltrue(flatten([
+      for r in var.additional_managed_rules : [
+        for action in values(coalesce(r.rule_action_overrides, {})) :
+        contains(["block", "count", "allow"], lower(action)) && try(r.name, null) != null
+      ]
+    ]))
+    error_message = "additional_managed_rules.rule_action_overrides values must be 'block', 'count' or 'allow', and can only be set on managed rule groups (name, not arn)."
   }
 }
 

@@ -244,6 +244,28 @@ resource "aws_wafv2_web_acl" "mp_waf_acl" {
             vendor_name = coalesce(try(rule.value.vendor_name, null), "AWS")
             version     = try(rule.value.version, null)
 
+            # Per-rule action overrides inside the managed group, e.g. to block a rule AWS ships in count mode.
+            dynamic "rule_action_override" {
+              for_each = coalesce(try(rule.value.rule_action_overrides, null), {})
+              content {
+                name = rule_action_override.key
+                action_to_use {
+                  dynamic "block" {
+                    for_each = lower(rule_action_override.value) == "block" ? [1] : []
+                    content {}
+                  }
+                  dynamic "count" {
+                    for_each = lower(rule_action_override.value) == "count" ? [1] : []
+                    content {}
+                  }
+                  dynamic "allow" {
+                    for_each = lower(rule_action_override.value) == "allow" ? [1] : []
+                    content {}
+                  }
+                }
+              }
+            }
+
             # Bot Control requires an inspection level wherever it is attached.
             dynamic "managed_rule_group_configs" {
               for_each = rule.value.name == "AWSManagedRulesBotControlRuleSet" ? [1] : []
