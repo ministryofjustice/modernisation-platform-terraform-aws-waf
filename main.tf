@@ -67,6 +67,58 @@ resource "aws_wafv2_web_acl" "mp_waf_acl" {
     allow {} # Default action is to allow traffic
   }
 
+  # Optional maintenance mode: highest priority (0), blocks every request with HTTP 503.
+  # Uses a custom response body so the page is served directly by WAF.
+  dynamic "rule" {
+    for_each = var.enable_maintenance_mode ? [1] : []
+    content {
+      name     = "${local.effective_web_acl_name}-maintenance-mode"
+      priority = local.maintenance_mode_priority
+
+      action {
+        block {
+          custom_response {
+            response_code            = 503
+            custom_response_body_key = local.maintenance_mode_body_key
+          }
+        }
+      }
+
+      # Matches every request, since all request paths start with "/"
+      statement {
+        byte_match_statement {
+          search_string         = "/"
+          positional_constraint = "STARTS_WITH"
+
+          field_to_match {
+            uri_path {}
+          }
+
+          text_transformation {
+            priority = 0
+            type     = "NONE"
+          }
+        }
+      }
+
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "${local.effective_web_acl_name}-maintenance-mode"
+        sampled_requests_enabled   = true
+      }
+    }
+  }
+
+  # Custom response body (GOV.UK-styled HTML) used by the maintenance mode rule
+  dynamic "custom_response_body" {
+    for_each = var.enable_maintenance_mode ? [1] : []
+    content {
+      key          = local.maintenance_mode_body_key
+      content      = local.maintenance_mode_body
+      content_type = "TEXT_HTML"
+    }
+  }
+
   # Rule 1: Explicit block list using IP set
   rule {
     name     = "${local.effective_web_acl_name}-blocked-ip"
