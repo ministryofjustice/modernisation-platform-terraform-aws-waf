@@ -121,6 +121,34 @@ EOT
 }
 
 ###############################################################################
+# Maintenance mode
+###############################################################################
+
+# When true, a highest-priority (priority 0) rule blocks every request with HTTP 503
+variable "enable_maintenance_mode" {
+  description = "If true, a highest-priority (priority 0) rule blocks every request and returns HTTP 503 with a GOV.UK-styled maintenance page. Defaults to false."
+  type        = bool
+  default     = false
+}
+
+# Plain-text message shown on the maintenance page (HTML is escaped)
+variable "maintenance_mode_message" {
+  description = "Plain-text message shown on the maintenance page. Maximum 300 characters, printable ASCII only. Any HTML characters are escaped."
+  type        = string
+  default     = "We are making improvements to this service and it is unavailable at the moment. We apologise for any inconvenience."
+
+  validation {
+    condition     = length(var.maintenance_mode_message) >= 1 && length(var.maintenance_mode_message) <= 300
+    error_message = "maintenance_mode_message must be between 1 and 300 characters."
+  }
+
+  validation {
+    condition     = can(regex("^[\\x20-\\x7E]*$", var.maintenance_mode_message))
+    error_message = "maintenance_mode_message must contain only printable ASCII characters (no newlines or non-ASCII text)."
+  }
+}
+
+###############################################################################
 # Bot Control (AWSManagedRulesBotControlRuleSet) configuration
 ###############################################################################
 
@@ -309,8 +337,8 @@ EOT
 
   validation {
     condition = alltrue([
-      for v in values(var.managed_rule_priorities) : v >= 0 && floor(v) == v
+      for v in values(var.managed_rule_priorities) : v >= 1 && floor(v) == v
     ])
-    error_message = "All managed_rule_priorities values must be non-negative integers."
+    error_message = "All managed_rule_priorities values must be integers of 1 or more. Priority 0 is reserved for the maintenance mode rule."
   }
 }

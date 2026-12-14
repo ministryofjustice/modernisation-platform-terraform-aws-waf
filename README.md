@@ -44,6 +44,34 @@ For `associated_resource_arns` you can supply one or multiple ones.
 
 For `enable_ddos_protection` it covers what is currently offered in the FM module.
 
+### Maintenance mode
+
+Set `enable_maintenance_mode = true` to take the service offline at the WAF. A priority 0 rule (evaluated before every other rule) blocks every request and returns HTTP 503 with a GOV.UK-styled `text/html` page. The page shows `maintenance_mode_message` as plain text, and any HTML characters in it are escaped.
+
+- Disabled by default. When disabled, the Web ACL is unchanged.
+- `maintenance_mode_message` is limited to 300 printable ASCII characters. This keeps the page within the AWS WAF custom response body limit of 4096 bytes, even after escaping.
+- Priority 0 is reserved for this rule. `managed_rule_priorities` values must be 1 or more, and rule priorities must stay unique (checked by the Web ACL precondition).
+
+```hcl
+module "waf" {
+  source = "git::https://github.com/ministryofjustice/modernisation-platform-terraform-aws-waf?ref=<version>"
+  providers = {
+    aws.modernisation-platform = aws.modernisation-platform
+  }
+  ddos_rate_limit          = 5000
+  managed_rule_actions     = { AWSManagedRulesCommonRuleSet = false }
+  associated_resource_arns = [aws_lb.waf_lb.arn]
+
+  enable_maintenance_mode  = true
+  maintenance_mode_message = "The service is closed for essential maintenance. We expect it to be back by 18:00."
+
+  application_name = local.application_name
+  tags             = local.tags
+}
+```
+
+To test the behaviour without AWS credentials, run `terraform test -filter=tests/maintenance_mode.tftest.hcl` from the module root (Terraform 1.6 or later). The test files are not used by module consumers, so the module's minimum Terraform version is unchanged.
+
 ### Bot Control (AWSManagedRulesBotControlRuleSet)
 
 The Bot Control managed rule group requires an inspection level, unlike the other AWS managed rule groups. The module sets this for you via `bot_control_inspection_level`, which defaults to `COMMON` (suitable for most use cases). Set it to `TARGETED` only if you need detection of sophisticated, targeted bots — this carries additional AWS charges.
@@ -219,10 +247,13 @@ If you're looking to raise an issue with this module, please create a new issue 
 | <a name="input_enable_core_logging"></a> [enable\_core\_logging](#input\_enable\_core\_logging) | Whether to enable forwarding logs to the core logging account. | `bool` | `true` | no |
 | <a name="input_enable_ddos_alarms"></a> [enable\_ddos\_alarms](#input\_enable\_ddos\_alarms) | Enable DDoS protection CloudWatch alarms. | `bool` | `true` | no |
 | <a name="input_enable_ddos_protection"></a> [enable\_ddos\_protection](#input\_enable\_ddos\_protection) | If true (default), create a Shield-style rate-based blocking rule at the WebACL. | `bool` | `true` | no |
-| <a name="input_enable_pagerduty_integration"></a> [enable\_pagerduty\_integration](#input\_enable\_pagerduty\_integration) | Enable PagerDuty SNS integration for DDoS alarms. | `bool` | `true` | no |
+| <a name="input_enable_maintenance_mode"></a> [enable\_maintenance\_mode](#input\_enable\_maintenance\_mode) | If true, a highest-priority (priority 0) rule blocks every request and returns HTTP 503 with a GOV.UK-styled maintenance page. Defaults to false. | `bool` | `false` | no |
+| <a name="input_enable_pagerduty_integration"></a>
+ [enable\_pagerduty\_integration](#input\_enable\_pagerduty\_integration) | Enable PagerDuty SNS integration for DDoS alarms. | `bool` | `true` | no |
 | <a name="input_ip_address_version"></a> [ip\_address\_version](#input\_ip\_address\_version) | IP version for the IP set (IPV4 or IPV6). | `string` | `"IPV4"` | no |
 | <a name="input_log_destination_arn"></a> [log\_destination\_arn](#input\_log\_destination\_arn) | Optional ARN of an existing CloudWatch Log Group to send WAF logs to. | `string` | `null` | no |
 | <a name="input_log_retention_in_days"></a> [log\_retention\_in\_days](#input\_log\_retention\_in\_days) | Retention period for the WAF logs. | `number` | `365` | no |
+| <a name="input_maintenance_mode_message"></a> [maintenance\_mode\_message](#input\_maintenance\_mode\_message) | Plain-text message shown on the maintenance page. Maximum 300 characters, printable ASCII only. Any HTML characters are escaped. | `string` | `"We are making improvements to this service and it is unavailable at the moment. We apologise for any inconvenience."` | no |
 | <a name="input_managed_rule_actions"></a> [managed\_rule\_actions](#input\_managed\_rule\_actions) | Map of AWS Managed Rule Group names to boolean flag indicating whether to block (true) or count (false). | `map(bool)` | `{}` | no |
 | <a name="input_managed_rule_enforce"></a> [managed\_rule\_enforce](#input\_managed\_rule\_enforce) | When true, AWS Managed Rule Groups are set to block (override\_action = "none"). When false (default) they run in count mode. | `bool` | `false` | no |
 | <a name="input_managed_rule_groups"></a> [managed\_rule\_groups](#input\_managed\_rule\_groups) | List of managed rule groups to enable. Each object supports:<br/>  * name            – (Required) Rule group name, e.g. "AWSManagedRulesCommonRuleSet".<br/>  * vendor\_name     – (Optional) Defaults to "AWS".<br/>  * override\_action – (Optional) "count" or "none". If omitted, the module uses managed\_rule\_enforce to decide.<br/>  * priority        – (Optional) Rule priority. If omitted, the module assigns priorities starting at 10. | <pre>list(object({<br/>    name            = string<br/>    vendor_name     = optional(string, "AWS")<br/>    override_action = optional(string)<br/>    priority        = optional(number)<br/>  }))</pre> | <pre>[<br/>  {<br/>    "name": "AWSManagedRulesKnownBadInputsRuleSet"<br/>  },<br/>  {<br/>    "name": "AWSManagedRulesCommonRuleSet"<br/>  },<br/>  {<br/>    "name": "AWSManagedRulesSQLiRuleSet"<br/>  },<br/>  {<br/>    "name": "AWSManagedRulesLinuxRuleSet"<br/>  },<br/>  {<br/>    "name": "AWSManagedRulesAnonymousIpList"<br/>  },<br/>  {<br/>    "name": "AWSManagedRulesBotControlRuleSet"<br/>  }<br/>]</pre> | no |
